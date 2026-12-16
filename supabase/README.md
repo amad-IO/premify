@@ -16,7 +16,7 @@ Buka `/#cek-api-key`. Fungsi `api-usage` memakai `PREMIFY_ORIGINS` yang sama dan
 
 ## Konfirmasi pembayaran
 
-Buka `/#admin`, masuk, lalu cocokan pesanan dengan transaksi pada aplikasi merchant **Digital Store**. Ketik nominal yang benar-benar masuk dan referensi transaksi dari aplikasi merchant. Konfirmasi menyimpan nominal terkait, waktu, dan identitas admin. Satu referensi transaksi hanya dapat dipakai pada satu pesanan.
+Buka `/#*H`, masuk, lalu cocokan pesanan dengan transaksi pada aplikasi merchant **Digital Store**. Ketik nominal yang benar-benar masuk dan referensi transaksi dari aplikasi merchant. Konfirmasi menyimpan nominal terkait, waktu, dan identitas admin. Satu referensi transaksi hanya dapat dipakai pada satu pesanan.
 
 PostgreSQL mencegah total bayar ganda pada pesanan berstatus menunggu. Setiap pesanan menunggu tetap memegang nominalnya sampai statusnya ditangani. Generator frontend merender QR merchant yang sudah ada dari nominal hasil backend. QRIS ini memakai pemeriksaan manual, dan transaksi nyata perlu diuji dengan aplikasi pembayaran sebelum dibuka ke pelanggan.
 

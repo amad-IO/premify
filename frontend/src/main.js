@@ -7,6 +7,7 @@ import { apiKeyUsage, orderRequest, paymentProofUrl, signInAdmin, supabaseConfig
 import { adminCatalogPage } from './admin-catalog.js'
 
 const app = document.querySelector('#app')
+const adminRoute = '#*H'
 const premifyLogo = '/Logo%20Premify.svg'
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 const orderStatuses = { pending: 'Menunggu pembayaran', paid: 'Dibayar', cancelled: 'Dibatalkan' }
@@ -714,7 +715,7 @@ async function loadAdminOrders(offset = adminOffset, message = '') {
   adminOrdersLoaded = true
   adminHasMore = data.hasMore
   adminOffset = offset
-  if (location.hash === '#admin' && adminSection === 'orders') {
+  if (location.hash === adminRoute && adminSection === 'orders') {
     app.querySelector('.admin-payments').outerHTML = adminPayments()
     showAdminFeedback(message, 'success')
   }
@@ -736,7 +737,7 @@ async function loadAdminCatalog() {
     const data = await orderRequest('catalog-admin', {}, token)
     if (token !== adminToken || version !== adminCatalogVersion) return
     adminCatalog = data
-    if (location.hash === '#admin' && adminSection !== 'orders') {
+    if (location.hash === adminRoute && adminSection !== 'orders') {
       app.querySelector('.admin-catalog').outerHTML = adminCatalogPage(adminSection, adminCatalog, catalogEditing, escapeHtml, price)
       showAdminFeedback('')
     }
@@ -760,7 +761,7 @@ async function saveCatalog(action, details, message) {
     const entries = adminCatalog[key].filter((entry) => entry.id !== item.id)
     adminCatalog[key] = [...entries, item].sort((a, b) => a.name.localeCompare(b.name, 'id'))
     if (action !== 'set-product-active') catalogEditing = undefined
-    if (location.hash === '#admin') {
+    if (location.hash === adminRoute) {
       render()
       showAdminFeedback(message, 'success')
       app.querySelector(`[data-catalog-edit="${item.id}"]`)?.focus({ preventScroll: true })
@@ -779,7 +780,7 @@ async function saveCatalog(action, details, message) {
 function adminError(error) {
   if (error.status === 401 || error.status === 403) {
     clearAdminSession()
-    if (location.hash === '#admin') render()
+    if (location.hash === adminRoute) render()
   }
   showAdminFeedback(error.message, 'error')
 }
@@ -936,7 +937,7 @@ function dialog(id, title, body, className = '') {
 function render() {
   cancelAnimationFrame(introTypingFrame)
   const route = location.hash
-  if (route === '#admin') {
+  if (route === adminRoute) {
     app.innerHTML = adminPage()
     return
   }
@@ -956,7 +957,7 @@ function render() {
     <div class="footer-links">
       <div><a class="brand" href="#toko"><img src="${premifyLogo}" width="423" height="117" alt="Premify"></a><p>Langganan AI, desain, dan produktivitas.</p></div>
       <div><strong>Jelajahi</strong><a href="#katalog">Katalog</a><a href="#kategori">Kategori</a><a href="#pilihan">Pilihan produk</a></div>
-      <div><strong>Pesanan</strong><a href="#status">Cek status</a><a href="#admin">Admin</a></div>
+      <div><strong>Pesanan</strong><a href="#status">Cek status</a></div>
     </div>
     <div class="footer-bottom"><span>© ${new Date().getFullYear()} Premify</span><span>Toko digital</span></div>
   </div></footer>
@@ -1290,7 +1291,7 @@ app.addEventListener('submit', async (event) => {
     try {
       if (form.id === 'admin-login') {
         const token = await signInAdmin(fields.get('email'), fields.get('password'))
-        if (location.hash !== '#admin') return
+        if (location.hash !== adminRoute) return
         adminToken = token
         render()
         await loadAdminOrders(0)
@@ -1341,11 +1342,11 @@ function navigate() {
   else window.scrollTo(0, 0)
   updateHeader()
   if (route === '#status' && tracking && supabaseConfigured) trackOrder(tracking)
-  if (route === '#admin' && adminToken) {
+  if (route === adminRoute && adminToken) {
     if (adminSection === 'orders') loadAdminOrders().catch(adminError)
     else if (!adminCatalog) loadAdminCatalog()
   }
-  if (route !== '#admin' && catalogState === 'idle') loadCatalog().catch(() => {})
+  if (route !== adminRoute && catalogState === 'idle') loadCatalog().catch(() => {})
 }
 
 function introProgress() {

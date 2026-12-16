@@ -3,7 +3,7 @@ import './style.css'
 import './admin-dashboard.css'
 import { icon } from './icons.js'
 import { qrisPayload, qrisImage } from './qris.js'
-import { apiKeyUsage, orderRequest, paymentProofUrl, supabaseConfigured, uploadPaymentProof } from './supabase-api.js'
+import { apiKeyUsage, orderRequest, paymentProofUrl, productImageUrl, saveProductWithImage, supabaseConfigured, uploadPaymentProof } from './supabase-api.js'
 import { adminCatalogPage } from './admin-catalog.js'
 
 const app = document.querySelector('#app')
@@ -31,6 +31,7 @@ let adminCatalog
 let adminCatalogVersion = 0
 let catalogEditing
 let catalogSaving = false
+const catalogImageDrafts = new WeakMap()
 let products = []
 let categories = []
 let catalogState = 'idle'
@@ -55,6 +56,10 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char])
 const badge = (product) => `<span class="mark ${escapeHtml(product.color)}" aria-hidden="true">${escapeHtml(product.mark)}</span>`
+const productArt = (product) => {
+  const src = productImageUrl(product.image_path)
+  return badge(product) + (src ? `<img class="product-photo" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async">` : '')
+}
 const price = (product) => rupiah.format(product.price)
 const validProductId = (id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)
 
@@ -199,7 +204,7 @@ function productCards() {
   const visible = matchingProducts(query).filter((product) => category === 'Semua' || product.category_id === category)
   return visible.length ? visible.map((product) => `
     <article class="card">
-      <div class="product-art ${escapeHtml(product.color)}"><span class="tag">${escapeHtml(product.category)}</span>${badge(product)}${wishlistToggle(product)}</div>
+      <div class="product-art ${escapeHtml(product.color)}">${productArt(product)}<span class="tag">${escapeHtml(product.category)}</span>${wishlistToggle(product)}</div>
       <div class="card-info">
         <h3>${escapeHtml(product.name)}</h3>
         <p>${escapeHtml(product.description)}</p>
@@ -214,7 +219,7 @@ function productCards() {
 function featuredCards() {
   return products.filter((product) => ['chatgpt', 'canva', 'notion'].includes(product.id)).map((product) => `
     <article class="featured-card">
-      <div class="featured-art ${escapeHtml(product.color)}">${badge(product)}</div>
+      <div class="featured-art ${escapeHtml(product.color)}">${productArt(product)}</div>
       <div class="featured-info">
         <h3>${escapeHtml(product.name)}</h3>
         <p>${product.description}</p>
@@ -756,14 +761,16 @@ async function loadAdminCatalog() {
   }
 }
 
-async function saveCatalog(action, details, message) {
+async function saveCatalog(action, details, message, image) {
   if (catalogSaving) return
   const token = adminToken
   catalogSaving = true
   app.querySelector('.admin').inert = true
   showAdminFeedback('Menyimpan perubahan…')
   try {
-    const item = await orderRequest(action, details, token)
+    const item = image
+      ? await saveProductWithImage(details, image, token)
+      : await orderRequest(action, details, token)
     catalogState = 'idle'
     if (adminToken !== token) return
     adminCatalogVersion++
@@ -784,6 +791,51 @@ async function saveCatalog(action, details, message) {
     catalogSaving = false
     const panel = app.querySelector('.admin')
     if (panel) panel.inert = false
+  }
+}
+
+function updateCatalogImagePreview(form) {
+  const draft = catalogImageDrafts.get(form)
+  const preview = form.querySelector('[data-product-preview]')
+  const src = form.elements.removeImage?.checked ? '' : (draft?.preview || preview.dataset.currentPhoto)
+  preview.hidden = !src
+  if (src) preview.src = src
+  else preview.removeAttribute('src')
+}
+
+async function prepareCatalogImage(input) {
+  const form = input.form
+  const submit = form.querySelector('[type="submit"]')
+  const status = form.querySelector('.catalog-image-status')
+  const file = input.files[0]
+  const draft = {}
+  catalogImageDrafts.set(form, draft)
+  if (file && form.elements.removeImage) form.elements.removeImage.checked = false
+  updateCatalogImagePreview(form)
+  submit.disabled = Boolean(file)
+  input.setCustomValidity('')
+  status.textContent = file ? 'Mengompres gambar…' : ''
+  if (!file) return
+
+  try {
+    const { compressProductImage } = await import('./product-image.js')
+    const image = await compressProductImage(file)
+    const preview = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(new Error('Pratinjau foto tidak dapat dibuat.'))
+      reader.readAsDataURL(image)
+    })
+    if (catalogImageDrafts.get(form) !== draft || !form.isConnected) return
+    Object.assign(draft, { image, preview })
+    updateCatalogImagePreview(form)
+    status.textContent = `WebP siap · ${Math.ceil(file.size / 1024)} KB → ${Math.ceil(image.size / 1024)} KB`
+  } catch (error) {
+    if (catalogImageDrafts.get(form) !== draft || !form.isConnected) return
+    input.setCustomValidity(error.message)
+    status.textContent = error.message
+  } finally {
+    if (catalogImageDrafts.get(form) === draft) submit.disabled = false
   }
 }
 
@@ -1286,11 +1338,16 @@ app.addEventListener('submit', async (event) => {
   }
   if (form.id === 'admin-catalog-form') {
     event.preventDefault()
+    if (form.querySelector('[type="submit"]').disabled) return
     const fields = Object.fromEntries(new FormData(form))
     const product = adminSection === 'products'
-    if (product) fields.price = Number(fields.price)
+    const image = product && !fields.removeImage ? catalogImageDrafts.get(form)?.image : undefined
+    if (product) {
+      fields.price = Number(fields.price)
+      fields.removeImage = Boolean(fields.removeImage)
+    }
     await saveCatalog(product ? 'save-product' : 'save-category',
-      { ...catalogEditing, ...fields }, product ? 'Produk disimpan.' : 'Kategori disimpan.')
+      { ...catalogEditing, ...fields }, product ? 'Produk disimpan.' : 'Kategori disimpan.', image)
     return
   }
   if (form.id === 'admin-login' || form.dataset.confirmOrder) {
@@ -1339,6 +1396,22 @@ app.addEventListener('submit', async (event) => {
     await trackOrder(new FormData(form).get('code').trim().toLowerCase())
   }
 })
+
+app.addEventListener('change', (event) => {
+  const input = event.target
+  if (input.id === 'catalog-product-image') prepareCatalogImage(input)
+  if (input.name === 'removeImage' && input.form?.id === 'admin-catalog-form') {
+    if (input.checked) {
+      const fileField = input.form.querySelector('#catalog-product-image')
+      fileField.value = ''
+      prepareCatalogImage(fileField)
+    } else updateCatalogImagePreview(input.form)
+  }
+})
+
+app.addEventListener('error', (event) => {
+  if (event.target.matches('img.product-photo, img[data-product-preview]')) event.target.hidden = true
+}, true)
 
 app.addEventListener('scroll', (event) => {
   if (event.target.id === 'product-grid') updateCarousel()

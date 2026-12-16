@@ -12,6 +12,8 @@ const orderFields = 'id,items,subtotal,unique_code,payable_amount,status,created
 const proofFields = `${orderFields},proof_attempts,proof_details`
 const adminFields = `${orderFields},email,whatsapp,paid_at,payment_reference,proof_details`
 const proofBucket = 'payment-proofs'
+const catalogImageBucket = 'product-images'
+const catalogImageLimit = 1024 * 1024
 const uploadLimit = 4 * 1024 * 1024
 const proofAttemptLimit = 3
 const serviceHeaders = {
@@ -141,7 +143,39 @@ async function verifyAdminLogin(request: Request, body: Record<string, unknown>)
   return { token: session.access_token }
 }
 
-async function changeCatalog(action: string, body: Record<string, unknown>) {
+async function deleteCatalogImage(path: string) {
+  try {
+    const response = await fetch(`${projectUrl}/storage/v1/object/${catalogImageBucket}`, {
+      method: 'DELETE',
+      headers: { ...serviceHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefixes: [path] }),
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) console.warn('Product image cleanup failed', response.status)
+  } catch {
+    console.warn('Product image cleanup unavailable')
+  }
+}
+
+async function uploadCatalogImage(path: string, image: File) {
+  if (image.size > catalogImageLimit) throw new RequestError('Foto WebP maksimal 1 MB.', 413)
+  const header = new Uint8Array(await image.slice(0, 20).arrayBuffer())
+  const chunk = new TextDecoder().decode(header.slice(8, 16))
+  if (header.length < 20 || receiptMime(header) !== 'image/webp' ||
+      !['WEBPVP8 ', 'WEBPVP8L', 'WEBPVP8X'].includes(chunk) ||
+      new DataView(header.buffer).getUint32(4, true) !== image.size - 8) {
+    throw new RequestError('Foto harus berupa WebP yang valid.', 400)
+  }
+  const response = await fetch(`${projectUrl}/storage/v1/object/${catalogImageBucket}/${path}`, {
+    method: 'POST',
+    headers: { ...serviceHeaders, 'Content-Type': 'image/webp', 'Cache-Control': 'max-age=31536000' },
+    body: image,
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!response.ok) throw new RequestError('Foto belum tersimpan. Silakan coba lagi.', 503)
+}
+
+async function changeCatalog(action: string, body: Record<string, unknown>, image?: File) {
   const { id, creating } = body
   if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id)) {
     throw new RequestError('Kode katalog tidak valid.', 400)
@@ -170,13 +204,46 @@ async function changeCatalog(action: string, body: Record<string, unknown>) {
   }
 
   const insert = action !== 'set-product-active' && creating === true
-  const [item] = await database(insert ? table : `${table}?id=eq.${id}`, {
-    method: insert ? 'POST' : 'PATCH',
-    headers: { Prefer: 'return=representation' },
-    body: JSON.stringify(insert ? { id, ...fields } : fields),
-  }, isCategory ? 'Nama atau kode kategori sudah digunakan.' : 'Kode produk sudah digunakan. Muat ulang daftar produk.')
-  if (!item) throw new RequestError('Data katalog tidak ditemukan.', 404)
-  return item
+  const changeImage = action === 'save-product' && (image || body.removeImage === true)
+  const existingImage = async () => {
+    const [product] = await database(`products?id=eq.${id}&select=image_path`)
+    if (!product) throw new RequestError('Produk tidak ditemukan.', 404)
+    return product.image_path as string | null
+  }
+  let previousPath: string | null = null
+  let target = insert ? table : `${table}?id=eq.${id}`
+  if (changeImage && !insert) {
+    previousPath = await existingImage()
+    // Concurrent replacements must not delete an image selected by the other edit.
+    target += previousPath ? `&image_path=eq.${encodeURIComponent(previousPath)}` : '&image_path=is.null'
+  }
+  const newPath = image ? `${id}/${crypto.randomUUID()}.webp` : null
+  if (changeImage) fields.image_path = newPath
+  if (newPath && image) await uploadCatalogImage(newPath, image)
+
+  try {
+    const [item] = await database(target, {
+      method: insert ? 'POST' : 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(insert ? { id, ...fields } : fields),
+    }, isCategory ? 'Nama atau kode kategori sudah digunakan.' : 'Kode produk sudah digunakan. Muat ulang daftar produk.')
+    if (!item) {
+      if (changeImage) throw new RequestError('Foto sudah diubah di sesi lain. Buka ulang produk lalu coba lagi.', 409)
+      throw new RequestError('Data katalog tidak ditemukan.', 404)
+    }
+    if (previousPath) await deleteCatalogImage(previousPath)
+    return item
+  } catch (error) {
+    if (newPath) {
+      if (error instanceof RequestError) await deleteCatalogImage(newPath)
+      else {
+        // A network failure can obscure a committed update. Delete only after checking.
+        const currentPath = await existingImage().catch((error) => error instanceof RequestError && error.status === 404 ? null : undefined)
+        if (currentPath !== undefined && currentPath !== newPath) await deleteCatalogImage(newPath)
+      }
+    }
+    throw error
+  }
 }
 
 async function uploadProof(request: Request) {
@@ -268,6 +335,24 @@ export async function handleRequest(request: Request) {
   if (request.method !== 'POST') return json({ error: 'Metode tidak didukung.' }, 405)
 
   try {
+    if (new URL(request.url).searchParams.get('action') === 'save-product-photo') {
+      await requireAdmin(request)
+      if (Number(request.headers.get('Content-Length')) > catalogImageLimit + 8192) {
+        throw new RequestError('Foto WebP maksimal 1 MB.', 413)
+      }
+      const form = await request.formData().catch(() => null)
+      const details = form?.get('details')
+      const image = form?.get('image')
+      if (typeof details !== 'string' || details.length > 4096 || !(image instanceof File)) {
+        throw new RequestError('Data produk atau foto tidak valid.', 400)
+      }
+      let fields
+      try { fields = JSON.parse(details) } catch { throw new RequestError('Data produk tidak valid.', 400) }
+      if (!fields || typeof fields !== 'object' || Array.isArray(fields) || fields.removeImage) {
+        throw new RequestError('Data produk atau foto tidak valid.', 400)
+      }
+      return json(await changeCatalog('save-product', fields, image))
+    }
     if (request.headers.get('Content-Type')?.startsWith('multipart/form-data')) return json(await uploadProof(request))
     const raw = await request.text()
     if (raw.length > 12_000) throw new RequestError('Data pesanan terlalu besar.', 413)

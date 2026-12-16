@@ -33,6 +33,18 @@ export function orderRequest(action, body = {}, token) {
   return call('/functions/v1/orders', { action, ...body }, token)
 }
 
+export function saveProductWithImage(details, image, token) {
+  const form = new FormData()
+  form.set('details', JSON.stringify(details))
+  form.set('image', image, 'product.webp')
+  return call('/functions/v1/orders?action=save-product-photo', form, token)
+}
+
+export function productImageUrl(path) {
+  if (!projectUrl || typeof path !== 'string' || !/^[a-z0-9-]{1,40}\/[0-9a-f-]{36}\.webp$/.test(path)) return ''
+  return `${projectUrl}/storage/v1/object/public/product-images/${path}`
+}
+
 export function uploadPaymentProof(form) {
   return call('/functions/v1/orders', form)
 }

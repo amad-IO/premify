@@ -160,11 +160,6 @@
 .admin-auth-body { display: grid; place-items: center; padding: 32px var(--page-gutter); }
 .admin-signin {
   width: min(100%, 420px);
-  padding: clamp(22px, 4vw, 38px);
-  border: 1px solid #6b4635;
-  border-radius: 20px;
-  background: linear-gradient(150deg, #38261e, #2b1e18);
-  box-shadow: 0 20px 56px #10080466;
 }
 .admin-signin h1 { font-size: clamp(28px, 4vw, 38px); }
 .admin-signin > p { margin: 10px 0 26px; color: #dfc8b9; font-size: 14px; line-height: 1.55; }

@@ -1,0 +1,7 @@
+project_id = "premify"
+
+[functions.orders]
+verify_jwt = false
+
+[functions.api-usage]
+verify_jwt = false

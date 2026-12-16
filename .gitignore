@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+.vercel/
+coverage/
+*.log
+__pycache__/
+*.pyc
+.venv/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Supabase CLI state and local exports
+/supabase/.temp/
+/supabase/.branches/
+/supabase/snippets/
+*.dump
+*.sql.gz
+
+# Local notes and unpublished assets
+catetan.txt
+/frontend/src/qris-merchant.json
+/frontend/public/images/IMG_6763.webp
+/frontend/public/images/hero-portrait-v2.webp

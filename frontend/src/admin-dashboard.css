@@ -1,0 +1,175 @@
+.admin-layout, .admin-auth {
+  --admin-bg: #f7f6f3;
+  --admin-surface: #fff;
+  --admin-ink: #211812;
+  --admin-muted: #635950;
+  --admin-border: #eae3dd;
+  --admin-accent: #b53a12;
+  color: var(--admin-ink);
+  background: var(--admin-bg);
+}
+
+.admin-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 238px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  gap: 30px;
+  padding: 23px 16px 16px;
+  background: #211812;
+  color: #faeee5;
+}
+
+.admin-brand { padding: 0 10px 18px; border-bottom: 1px solid #ffffff1c; }
+.admin-brand img, .admin-auth-brand img { display: block; width: 135px; height: auto; }
+.admin-tabs, .admin-sidebar-actions { display: grid; gap: 5px; }
+.admin-sidebar-actions { margin-top: auto; padding-top: 12px; border-top: 1px solid #ffffff1c; }
+.admin-tabs button, .admin-sidebar-actions :is(a, button), .admin-auth-brand a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 12px;
+  min-height: 44px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #e5cfc1;
+  font-size: 13px;
+  font-weight: 620;
+  text-align: left;
+}
+.admin-sidebar :is(button, a):hover, .admin-auth-brand a:hover { background: #ffffff13; color: white; }
+.admin-tabs button[aria-pressed="true"] { background: #432b1e; border-color: #70422a; color: #ffbc99; }
+.admin-sidebar :is(button, a):focus-visible, .admin-auth-brand a:focus-visible { outline-color: #ffa778; }
+.admin-sidebar .icon, .admin-auth-brand .icon { width: 17px; height: 17px; }
+
+.admin-stage { min-width: 0; }
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 63px;
+  padding-inline: clamp(20px, 4vw, 58px);
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  font-size: 13px;
+  font-weight: 680;
+}
+.admin-toolbar h1 { font-size: inherit; font-weight: 540; letter-spacing: 0; color: var(--admin-muted); }
+.admin-toolbar .icon { width: 13px; height: 13px; color: #9c8a7d; }
+.admin-workspace { max-width: 1320px; margin-inline: auto; padding: clamp(24px, 4vw, 54px) clamp(20px, 4vw, 58px) 56px; }
+.admin-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; }
+
+.admin-primary, .admin-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--admin-border);
+  border-radius: 9px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 680;
+}
+.admin-primary { background: var(--admin-accent); color: #fff; border-color: var(--admin-accent); }
+.admin-primary:hover:not(:disabled) { background: #9d300d; }
+.admin-secondary:hover:not(:disabled) { background: #f8f2ed; border-color: #e1d1c5; }
+.admin-secondary .icon { width: 15px; height: 15px; }
+
+#admin-feedback {
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 1px solid #e6d9cf;
+  border-radius: 9px;
+  background: #fff8f2;
+  color: #68432e;
+  font-size: 13px;
+}
+#admin-feedback:empty { display: none; }
+#admin-feedback[data-tone="success"] { border-color: #d1e6d8; background: #edf7f0; color: #205b3b; }
+#admin-feedback[data-tone="error"] { border-color: #efd2cc; background: #fff1ee; color: #932e25; }
+
+.admin-orders-heading { margin-bottom: 24px; }
+.admin-orders-heading h2 { font-size: clamp(28px, 3vw, 40px); }
+.admin-orders-heading p { margin: 8px 0 0; color: var(--admin-muted); font-size: 14px; line-height: 1.5; }
+.admin-list { display: grid; gap: 12px; }
+.admin-order, .admin-orders-empty {
+  min-width: 0;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid var(--admin-border);
+  border-radius: 14px;
+  background: var(--admin-surface);
+}
+.admin-order { display: grid; gap: 15px; }
+.admin-order .order-result { padding: 0 0 14px; border-bottom: 1px solid var(--admin-border); }
+.admin-order .order-result > div { min-width: 0; }
+.admin-order .order-result p, .admin-order dd { color: var(--admin-muted); }
+.admin-order .order-contact { display: flex; flex-wrap: wrap; gap: 12px clamp(18px, 5vw, 54px); margin: 0; }
+.admin-order .order-contact > div { min-width: 0; }
+.admin-order .order-contact div + div { margin-top: 0; }
+.admin-order .order-contact dd { overflow-wrap: anywhere; }
+.admin-order > p { margin: 0; font-size: 13px; }
+.admin-order .status { position: static; align-self: start; padding: 5px 8px; border-radius: 999px; text-align: center; font-size: 11px; }
+.admin-order[data-order-status="paid"] .status { color: #225d3c; background: #e9f4ed; }
+.admin-order[data-order-status="pending"] .status { color: #844411; background: #fcf0db; }
+.admin-order .admin-proof { padding: 12px; border-radius: 9px; background: #faf6f1; }
+.admin-orders-empty { display: grid; justify-items: center; padding-block: 42px; color: var(--admin-muted); font-size: 14px; }
+.admin-orders-empty .icon { color: var(--admin-accent); width: 25px; height: 25px; }
+.admin-orders-empty p { margin: 10px 0 0; }
+.admin-pagination { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.admin-confirm { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+.admin-confirm label { display: grid; flex: 1 1 150px; min-width: 0; gap: 6px; font-size: 13px; font-weight: 620; }
+.admin-confirm input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 11px; border: 1px solid #d9cfc6; border-radius: 8px; background: #fff; font-weight: 400; }
+.admin-confirm button { min-height: 44px; }
+.admin-confirm[data-confirm-order] button { margin-top: 22px; }
+.admin-confirm small { color: var(--admin-muted); font-size: 11px; line-height: 1.35; font-weight: 500; }
+
+#app > .admin-auth { display: grid; grid-template-columns: minmax(240px, 35%) minmax(0, 1fr); }
+.admin-auth-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding: clamp(24px, 5vw, 70px);
+  background: radial-gradient(ellipse at 0 90%, #793217, transparent 66%), #211812;
+}
+.admin-auth-brand img { width: clamp(124px, 16vw, 220px); }
+.admin-auth-body { display: grid; place-items: center; padding: 28px 18px; }
+.admin-signin { width: min(100%, 420px); padding: clamp(20px, 4vw, 36px); border: 1px solid var(--admin-border); border-radius: 16px; background: var(--admin-surface); }
+.admin-signin h1 { font-size: clamp(28px, 4vw, 38px); }
+.admin-signin > p { margin: 9px 0 22px; color: var(--admin-muted); font-size: 14px; line-height: 1.5; }
+.admin-signin .admin-confirm { display: grid; gap: 14px; }
+.admin-signin #admin-feedback { margin: 14px 0 0; }
+
+@media (max-width: 720px) {
+  .admin-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .admin-sidebar { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; gap: 7px 8px; padding: 12px; }
+  .admin-brand { padding: 0; border: 0; align-self: center; }
+  .admin-brand img { width: 105px; }
+  .admin-sidebar-actions { grid-area: 1 / 2; display: flex; margin: 0; padding: 0; border: 0; gap: 0; }
+  .admin-sidebar-actions :is(a, button) { gap: 5px; padding: 0 7px; font-size: 11px; }
+  .admin-sidebar-actions .icon { width: 13px; height: 13px; }
+  .admin-tabs { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .admin-tabs button { justify-content: center; min-height: 42px; padding-inline: 4px; gap: 6px; }
+  .admin-workspace { padding-inline: clamp(12px, 4vw, 20px); }
+  .admin-order .order-result, .admin-order .order-contact { flex-wrap: wrap; }
+  .admin-confirm[data-confirm-order] button { margin-top: 0; }
+  #app > .admin-auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .admin-auth-brand { align-items: center; flex-direction: row; gap: 6px; padding: 12px; }
+  .admin-auth-brand a { font-size: 12px; gap: 5px; padding-inline: 5px; }
+  .admin-auth-body { align-items: start; }
+}

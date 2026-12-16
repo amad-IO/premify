@@ -45,8 +45,3 @@ export async function paymentProofUrl(id, token) {
 export function apiKeyUsage(apiKey) {
   return call('/functions/v1/api-usage', { apiKey })
 }
-
-export async function signInAdmin(email, password) {
-  const data = await call('/auth/v1/token?grant_type=password', { email, password })
-  return data.access_token
-}

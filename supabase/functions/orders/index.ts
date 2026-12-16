@@ -5,7 +5,7 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ||
   JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default
 const publicKey = Deno.env.get('SUPABASE_ANON_KEY') ||
   JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}').default
-const adminIds = new Set((Deno.env.get('PREMIFY_ADMIN_IDS') || '').split(',').map((id) => id.trim()))
+const adminIds = new Set((Deno.env.get('PREMIFY_ADMIN_IDS') || '').split(',').map((id) => id.trim()).filter(Boolean))
 const origins = new Set((Deno.env.get('PREMIFY_ORIGINS') || '').split(',').map((origin) => origin.trim()))
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const orderFields = 'id,items,subtotal,unique_code,payable_amount,status,created_at,proof_status'
@@ -57,7 +57,7 @@ function customerOrder(order: Record<string, unknown> & {
   }
 }
 
-async function requireAdmin(request: Request) {
+async function adminIdentity(request: Request) {
   const authorization = request.headers.get('Authorization')
   if (!authorization?.startsWith('Bearer ')) throw new RequestError('Silakan masuk sebagai admin.', 401)
   const response = await fetch(`${projectUrl}/auth/v1/user`, { headers: { apikey: publicKey, authorization } })
@@ -66,7 +66,79 @@ async function requireAdmin(request: Request) {
   if (typeof user.id !== 'string' || !uuidPattern.test(user.id) || !adminIds.has(user.id)) {
     throw new RequestError('Akun ini tidak memiliki akses admin.', 403)
   }
+  return { user, authorization }
+}
+
+async function requireAdmin(request: Request) {
+  const { user, authorization } = await adminIdentity(request)
+  // Auth has already validated this exact bearer token.
+  let level
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    level = JSON.parse(atob(payload)).aal
+  } catch { /* Invalid claims must fail closed. */ }
+  if (level !== 'aal2') throw new RequestError('Verifikasi authenticator diperlukan.', 403)
   return user.id as string
+}
+
+async function adminAuth(path: string, body: Record<string, unknown>, authorization?: string) {
+  const response = await fetch(`${projectUrl}/auth/v1/${path}`, {
+    method: 'POST',
+    headers: { apikey: publicKey, 'Content-Type': 'application/json', ...(authorization ? { authorization } : {}) },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 429) throw new RequestError('Terlalu banyak percobaan. Coba lagi nanti.', 429)
+  if (!response.ok) throw new RequestError('Kata sandi atau kode authenticator tidak valid.', 400)
+  return response.json()
+}
+
+async function startAdminLogin(body: Record<string, unknown>) {
+  const [id] = adminIds
+  if (adminIds.size !== 1 || !uuidPattern.test(id)) {
+    throw new RequestError('Akun login admin belum dikonfigurasi.', 503)
+  }
+  if (typeof body.password !== 'string' || body.password.length < 1 || body.password.length > 1024) {
+    throw new RequestError('Masukkan kata sandi admin.', 400)
+  }
+  const response = await fetch(`${projectUrl}/auth/v1/admin/users/${id}`, { headers: serviceHeaders })
+  if (!response.ok) throw new RequestError('Akun login admin belum dikonfigurasi.', 503)
+  const account = await response.json()
+  if (!account.email) throw new RequestError('Akun login admin belum dikonfigurasi.', 503)
+  const session = await adminAuth('token?grant_type=password', { email: account.email, password: body.password })
+  if (session.user?.id !== id || typeof session.access_token !== 'string') {
+    throw new RequestError('Sesi admin tidak berlaku.', 401)
+  }
+  const factors = Array.isArray(session.user.factors) ? session.user.factors : []
+  const factor = factors.find((item: { factor_type: string; status: string }) =>
+    item.factor_type === 'totp' && item.status === 'verified')
+  if (factor) return { token: session.access_token, factorId: factor.id }
+
+  const setupCode = Deno.env.get('PREMIFY_ADMIN_MFA_SETUP_CODE')
+  if (!setupCode || setupCode.length < 32 || body.setupCode !== setupCode) {
+    throw new RequestError('Authenticator belum aktif. Masukkan kode setup admin saat login pertama.', 400)
+  }
+  const authorization = `Bearer ${session.access_token}`
+  for (const item of factors) {
+    if (item.factor_type !== 'totp' || item.status !== 'unverified' || !uuidPattern.test(item.id)) continue
+    await fetch(`${projectUrl}/auth/v1/factors/${item.id}`, {
+      method: 'DELETE', headers: { apikey: publicKey, authorization },
+    })
+  }
+  const enrollment = await adminAuth('factors', { factor_type: 'totp', issuer: 'Premify' }, authorization)
+  return { token: session.access_token, factorId: enrollment.id, uri: enrollment.totp.uri }
+}
+
+async function verifyAdminLogin(request: Request, body: Record<string, unknown>) {
+  const { authorization } = await adminIdentity(request)
+  const { factorId, code } = body
+  if (typeof factorId !== 'string' || !uuidPattern.test(factorId) ||
+      typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+    throw new RequestError('Masukkan 6 digit dari aplikasi authenticator.', 400)
+  }
+  const path = `factors/${factorId}`
+  const challenge = await adminAuth(`${path}/challenge`, {}, authorization)
+  const session = await adminAuth(`${path}/verify`, { challenge_id: challenge.id, code }, authorization)
+  return { token: session.access_token }
 }
 
 async function changeCatalog(action: string, body: Record<string, unknown>) {
@@ -202,6 +274,9 @@ export async function handleRequest(request: Request) {
     let body
     try { body = JSON.parse(raw) } catch { throw new RequestError('Data tidak valid.', 400) }
     if (!body || typeof body !== 'object') throw new RequestError('Data tidak valid.', 400)
+
+    if (body.action === 'admin-login') return json(await startAdminLogin(body))
+    if (body.action === 'admin-verify') return json(await verifyAdminLogin(request, body))
 
     if (body.action === 'catalog' || body.action === 'catalog-admin') {
       const includeInactive = body.action === 'catalog-admin'

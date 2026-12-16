@@ -3,7 +3,7 @@ import './style.css'
 import './admin-dashboard.css'
 import { icon } from './icons.js'
 import { qrisPayload, qrisImage } from './qris.js'
-import { apiKeyUsage, orderRequest, paymentProofUrl, signInAdmin, supabaseConfigured, uploadPaymentProof } from './supabase-api.js'
+import { apiKeyUsage, orderRequest, paymentProofUrl, supabaseConfigured, uploadPaymentProof } from './supabase-api.js'
 import { adminCatalogPage } from './admin-catalog.js'
 
 const app = document.querySelector('#app')
@@ -21,6 +21,7 @@ const proofCheckoutTokens = new Map()
 let checkoutAttempt
 let checkoutBusy = false
 let adminToken
+let adminChallenge
 let adminOrders = []
 let adminOrdersLoaded = false
 let adminOffset = 0
@@ -623,11 +624,20 @@ function adminPage() {
       <div class="admin-auth-body">
       <section class="admin-signin" aria-labelledby="admin-title">
       <h1 id="admin-title">Masuk Admin</h1>
-      <p>Gunakan akun admin untuk membuka panel Premify.</p>
+      <p>${adminChallenge ? 'Masukkan kode 6 digit dari aplikasi authenticator.' : 'Masukkan kata sandi untuk melanjutkan ke verifikasi authenticator.'}</p>
       <form id="admin-login" class="admin-confirm">
-        <label>Email admin<input name="email" type="email" placeholder="nama@contoh.com" autocomplete="username" required></label>
-        <label>Kata sandi<input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="button admin-primary">Masuk</button>
+        ${adminChallenge ? `
+          ${adminChallenge.uri ? `<img class="admin-mfa-qr" src="${qrisImage(adminChallenge.uri)}" alt="Pindai kode QR di aplikasi authenticator" width="180" height="180">` : ''}
+          <label>Kode authenticator<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+          <button type="submit" class="button admin-primary">Verifikasi dan masuk</button>
+          <button type="button" id="admin-mfa-back" class="admin-secondary">Kembali</button>
+        ` : `
+          <label>Kata sandi<input name="password" type="password" autocomplete="current-password" required></label>
+          <details><summary>Siapkan authenticator pertama kali</summary>
+            <label>Kode setup<input name="setupCode" type="password" autocomplete="off" maxlength="128"></label>
+          </details>
+          <button type="submit" class="button admin-primary">Lanjut</button>
+        `}
       </form>
       ${feedback}
     </section></div></main>`
@@ -787,6 +797,7 @@ function adminError(error) {
 
 function clearAdminSession() {
   adminToken = undefined
+  adminChallenge = undefined
   adminOrders = []
   adminOrdersLoaded = false
   adminOffset = 0
@@ -1171,7 +1182,7 @@ app.addEventListener('click', (event) => {
     }
   }
   if (button.id === 'checkout-edit') showCheckoutReview(null)
-  if (button.id === 'admin-logout') {
+  if (button.id === 'admin-logout' || button.id === 'admin-mfa-back') {
     clearAdminSession()
     render()
   }
@@ -1290,9 +1301,19 @@ app.addEventListener('submit', async (event) => {
     const fields = new FormData(form)
     try {
       if (form.id === 'admin-login') {
-        const token = await signInAdmin(fields.get('email'), fields.get('password'))
+        const challenge = adminChallenge
+        const response = challenge
+          ? await orderRequest('admin-verify', { factorId: challenge.factorId, code: fields.get('code') }, challenge.token)
+          : await orderRequest('admin-login', { password: fields.get('password'), setupCode: fields.get('setupCode') })
         if (location.hash !== adminRoute) return
-        adminToken = token
+        if (!challenge) {
+          adminChallenge = response
+          render()
+          app.querySelector('[name="code"]').focus()
+          return
+        }
+        adminChallenge = undefined
+        adminToken = response.token
         render()
         await loadAdminOrders(0)
       } else {

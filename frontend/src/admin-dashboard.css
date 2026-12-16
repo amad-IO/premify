@@ -153,6 +153,9 @@
 .admin-signin h1 { font-size: clamp(28px, 4vw, 38px); }
 .admin-signin > p { margin: 9px 0 22px; color: var(--admin-muted); font-size: 14px; line-height: 1.5; }
 .admin-signin .admin-confirm { display: grid; gap: 14px; }
+.admin-mfa-qr { justify-self: center; display: block; max-width: 100%; height: auto; }
+.admin-signin details { color: var(--admin-muted); font-size: 13px; }
+.admin-signin details label { margin-top: 8px; }
 .admin-signin #admin-feedback { margin: 14px 0 0; }
 
 @media (max-width: 720px) {

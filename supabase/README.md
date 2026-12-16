@@ -20,6 +20,12 @@ Buka `/#*H`, masuk, lalu cocokan pesanan dengan transaksi pada aplikasi merchant
 
 PostgreSQL mencegah total bayar ganda pada pesanan berstatus menunggu. Setiap pesanan menunggu tetap memegang nominalnya sampai statusnya ditangani. Generator frontend merender QR merchant yang sudah ada dari nominal hasil backend. QRIS ini memakai pemeriksaan manual, dan transaksi nyata perlu diuji dengan aplikasi pembayaran sebelum dibuka ke pelanggan.
 
+## Login admin dengan authenticator
+
+Simpan satu UUID akun Supabase Auth yang memiliki email dan kata sandi di secret `PREMIFY_ADMIN_IDS`. Email tersebut dipakai di backend. Admin memasukkan kata sandi dan kode 6 digit di `/#*H`.
+
+Untuk aktivasi pertama, buat kode acak minimal 32 karakter dan simpan sementara sebagai secret `PREMIFY_ADMIN_MFA_SETUP_CODE` di Supabase. Buka **Siapkan authenticator pertama kali**, lalu isi kata sandi dan kode setup. Pindai QR yang tampil dengan aplikasi authenticator, masukkan kode 6 digit, dan pastikan panel bisa dibuka. Setelah berhasil, hapus secret setup dari dashboard. Edge Function memeriksa UUID admin dan tingkat autentikasi AAL2 untuk akses panel.
+
 ## Pemeriksaan bukti dengan AI
 
 Terapkan migrasi terbaru dan deploy ulang fungsi `orders`. Atur `PREMIFY_RECEIPT_AI_KEY` sebagai secret Supabase dengan API key milik toko. Untuk key AISubs, atur juga `PREMIFY_RECEIPT_PROVIDER=aisubs`; jika tidak diisi, fungsi memakai OpenAI. Untuk pengujian lokal, simpan konfigurasi di `supabase/.env.local` yang dipakai oleh `supabase functions serve --env-file supabase/.env.local`. Opsional, ubah `PREMIFY_RECEIPT_MODEL` ke model yang mendukung gambar dan Structured Outputs.

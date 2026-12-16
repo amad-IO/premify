@@ -80,12 +80,12 @@ small { color: var(--muted); }
 .brand img { display: block; width: clamp(108px, 11vw, 144px); height: auto; }
 .header-inner > .nav-brand { justify-self: start; }
 .header-inner > .header-actions { justify-self: end; }
-.header-inner > nav { display: flex; align-items: center; gap: clamp(4px, 1vw, 14px); font-size: 14px; font-weight: 550; }
+.header-inner > nav { display: flex; align-items: center; gap: clamp(2px, 0.45vw, 6px); font-size: 14px; font-weight: 550; }
 .header-inner > nav > a {
   min-height: 44px;
   display: flex;
   align-items: center;
-  padding-inline: 13px;
+  padding-inline: clamp(9px, 1vw, 12px);
   border-radius: 999px;
   white-space: nowrap;
   transition: background-color var(--motion), color var(--motion);
@@ -105,7 +105,7 @@ small { color: var(--muted); }
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 6px 3px;
+  inset: 6px 0;
   border-radius: inherit;
   background: #fff8f3;
 }
